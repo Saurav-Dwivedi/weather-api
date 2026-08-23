@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties" xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns:java="http://www.mulesoft.org/schema/mule/java"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/java http://www.mulesoft.org/schema/mule/java/current/mule-java.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="11b98145-652e-4c19-9f27-3adf061a1962" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	<api-gateway:autodiscovery apiId="21087294" ignoreBasePath="true" doc:name="API Autodiscovery" doc:id="c4754c46-58cb-4a41-b6f1-9ed3cdabe317" flowRef="waetherapiFlow" />
+	<secure-properties:config name="Secure_Properties_Config" doc:name="Secure Properties Config" doc:id="54df4a1e-2dcb-4999-93e4-ba6113a96963" file="secure.yaml" key="${encryption.key}" >
+		<secure-properties:encrypt algorithm="Blowfish" />
+	</secure-properties:config>
+	<configuration doc:name="Configuration" doc:id="7e3130ea-f794-4f04-9226-8d686269a32e" defaultErrorHandler-ref="GlobalErrorHandler" />
+	<flow name="waetherapiFlow" doc:id="cc633880-54b0-49e1-9c9b-4a1106983802" >
+		<http:listener doc:name="Listener" doc:id="0ae69bea-94a3-4269-a00b-1fac00d3492b" path="/test" config-ref="HTTP_Listener_config"/>
+		<set-variable value="#[{&#10;	city: payload.city,&#10;	city2: payload.city2&#10;	&#10;	}]" doc:name="city" doc:id="a526ec95-6b69-4e7a-bc68-d3b9841253e7" variableName="city"/>
+		<scatter-gather doc:name="Scatter-Gather" doc:id="6d973707-e250-4c23-91fe-600b7579dba4" >
+			<route >
+				<http:request method="GET" doc:name="Request" doc:id="b5185acd-6b2a-49f3-80c5-f3e0a96a2f8b" url="https://api.openweathermap.org/data/2.5/weather">
+			<http:body ><![CDATA[#[vars.city.city]]]></http:body>
+					<http:query-params><![CDATA[#[output application/java
+---
+{
+	q : vars.city.city,
+	appid : p('secure::weather.appid')
+}]]]></http:query-params>
+		</http:request>
+			</route>
+			<route >
+				<http:request method="GET" doc:name="Request" doc:id="f7c05a22-51de-455c-9451-94ee86d83c54" url="https://api.openweathermap.org/data/2.5/weather">
+					<http:body ><![CDATA[#[vars.city.city]]]></http:body>
+					<http:query-params><![CDATA[#[output application/java
+---
+{
+	q : vars.city.city2,
+	appid : "46142ae8bb28db082b6a56f26476614f"
+}]]]></http:query-params>
+				</http:request>
+			</route>
+		</scatter-gather>
+		<logger level="DEBUG" doc:name="Logger" doc:id="6a9aec74-f628-489c-a722-6cacb8a447fe" />
+		<logger level="INFO" doc:name="Logger" doc:id="e641c24c-86f2-46a7-a64a-cca3bb445e59" />
+		<ee:transform doc:name="Transform Message" doc:id="9eb3a25b-c249-42be-8216-ae2cc54d3bdf" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+var result  = payload pluck $.payload
+
+---
+
+
+result map (item) -> {
+    City: item.name,
+    Temperature: {
+        Min_Temp: item.main.temp_min,
+        Max_Temp: item.main.temp_max
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+	<error-handler name="GlobalErrorHandler" doc:id="03c2ac16-f9e1-498e-ab51-e46a0390a280" >
+		<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="98a6ede8-55fa-48cd-815b-fda176771e20" >
+			<logger level="INFO" doc:name="Logger" doc:id="3d6b7e3e-3854-4fe3-9d12-42b2b0a6b1b2" />
+		</on-error-propagate>
+	</error-handler>
+</mule>
